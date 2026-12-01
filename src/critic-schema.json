@@ -1,8 +1,8 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "eval-loop/critic-output-v3",
-  "title": "评估环 VLM 评分输出（critic-output/v3，双维度）",
-  "description": "VLM 对照原文本描述给渲染图打分：form（形态完整）与 consistency（描述一致）分开评，score 为二者均值四舍五入；每个问题给出指向 part 的可执行修改建议（六类 op）。feedback 必须结构化，禁止自由文本直通。",
+  "$id": "eval-loop/critic-output-v4",
+  "title": "评估环 VLM 评分输出（critic-output/v4，双维度 + 多主体）",
+  "description": "VLM 对照原文本描述给渲染图打分：form（形态完整）与 consistency（描述一致）分开评，score 为二者均值四舍五入；每个问题给出指向 part 的可执行修改建议（六类 op）。多主体（combo）模式下每个 issue 必须带 subject 序号定位主体。feedback 必须结构化，禁止自由文本直通。",
   "type": "object",
   "additionalProperties": false,
   "required": ["score", "form", "consistency", "issues"],
@@ -20,6 +20,7 @@
         "required": ["part", "problem", "suggestion"],
         "properties": {
           "part": { "type": "string", "minLength": 1, "maxLength": 40, "description": "骨架 parts 中的部件 id（必须原样引用给出的 id）；add 时为锚点部件 id" },
+          "subject": { "type": "integer", "minimum": 0, "maximum": 3, "description": "多主体模式下：issue 指向的主体序号（0 起，按排布方向数）；单主体模式可省略" },
           "problem": { "type": "string", "maxLength": 60 },
           "suggestion": {
             "type": "object",

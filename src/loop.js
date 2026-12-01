@@ -6,30 +6,54 @@
  * 评分器（src/critic.js）+ patch 合并（src/patch.js）+ 本文件编排。
  */
 import { Resvg } from "@resvg/resvg-js";
-import { textToSkeleton } from "../../text2skeleton/src/pipeline.js";
-import { validateSkeleton, buildPackage, verifyPackage, generateIR, renderSVG } from "./genart.js";
-import { pickApplicable } from "./patch.js";
+import { textToSkeleton, textToSkeletons } from "../../text2skeleton/src/pipeline.js";
+import { validateSkeleton, buildPackage, verifyPackage, generateIR, renderSVG, generateComboIR } from "./genart.js";
+import { pickApplicable, pickApplicableMulti } from "./patch.js";
 import { criticErrors } from "./critic.js";
+import { verifyPatchEffect } from "./render-check.js";
 
-/** 骨架 → 作品包 + SVG + PNG（每轮迭代都是毫秒级确定性重渲染）。 */
+/** 骨架 → 作品包 + SVG + PNG + RGBA 帧（每轮迭代都是毫秒级确定性重渲染）。
+ *  image（RGBA）供 render-check 的确定性像素归因使用。 */
 export function renderSkeleton(skeleton, { seed = 42, palette = "dorian", width = 800, height = 800 } = {}) {
   const clean = validateSkeleton(skeleton); // 非法即抛——闭环不出非法 params
-  const pack = buildPackage({
-    seed,
+  return renderPack({
+    seed, palette, width, height,
     algorithm: "skeleton-flat",
     params: { skeleton: clean, palette },
+  });
+}
+
+/** 骨架数组 → skeleton-combo 作品包 + 渲染（多主体闭环）。 */
+export function renderSubjects(skeletons, { seed = 42, palette = "dorian", layout = "row", width = 800, height = 800 } = {}) {
+  if (!Array.isArray(skeletons) || skeletons.length < 2 || skeletons.length > 4) {
+    throw new Error("renderSubjects 需要 2–4 个骨架的数组");
+  }
+  return renderPack({
+    seed, palette, width, height,
+    algorithm: "skeleton-combo",
+    params: { skeletons, palette, layout },
+  });
+}
+
+function renderPack({ seed, palette, width, height, algorithm, params }) {
+  const pack = buildPackage({
+    seed,
+    algorithm,
+    params,
     render: { target: "svg", width, height },
   });
-  const ir = generateIR(pack, pack.render);
+  const ir = algorithm === "skeleton-combo" ? generateComboIR(pack, pack.render) : generateIR(pack, pack.render);
   const svg = renderSVG(ir, pack.render);
-  const png = new Resvg(svg, { fitTo: { mode: "width", value: width } }).render().asPng();
-  return { pack, svg, png };
+  const res = new Resvg(svg, { fitTo: { mode: "width", value: width } }).render();
+  const png = res.asPng();
+  const image = { width: res.width, height: res.height, data: res.pixels };
+  return { pack, svg, png, image };
 }
 
 /**
- * 质量迭代闭环。
+ * 质量迭代闭环（combo=true 时走多主体：textToSkeletons → 骨架数组 → skeleton-combo）。
  * @returns 成功 { ok:true, best, history, rounds, threshold, converged }
- *          语义层失败 { ok:false, stage:"semantic", attempts }
+ *          语义层失败 { ok:false, stage:"semantic"|"plan", attempts }（combo 失败另附 perSubject）
  */
 export async function runLoop({
   text,
@@ -37,25 +61,41 @@ export async function runLoop({
   critic,
   seed = 42,
   palette = "dorian",
+  layout,
   width = 800,
   height = 800,
   maxRounds = 3,
   threshold = 7,
+  combo = false,
 } = {}) {
   if (!provider || !critic) throw new Error("必须提供 provider（语义层）与 critic（评估环）");
   const base = { seed, palette, width, height };
 
-  const r0 = await textToSkeleton({ text, provider, seed, palette, width, height });
-  if (!r0.ok) return { ok: false, stage: "semantic", attempts: r0.attempts, meta: r0.meta };
-  let current = r0.skeleton;
-  let rendered = renderSkeleton(current, base);
+  let current, subjects, layoutUsed, rendered;
+  if (combo) {
+    const r0 = await textToSkeletons({ text, provider, seed, palette, layout, width, height });
+    if (!r0.ok) return { ok: false, stage: r0.stage ?? "semantic", attempts: r0.attempts, perSubject: r0.perSubject, meta: r0.meta };
+    current = r0.skeletons;
+    subjects = r0.subjects;
+    layoutUsed = r0.layout;
+    rendered = renderSubjects(current, { ...base, layout: layoutUsed });
+  } else {
+    const r0 = await textToSkeleton({ text, provider, seed, palette, width, height });
+    if (!r0.ok) return { ok: false, stage: "semantic", attempts: r0.attempts, meta: r0.meta };
+    current = r0.skeleton;
+    rendered = renderSkeleton(current, base);
+  }
 
   const history = [];
   const applied = new Set(); // 已应用签名（防抖动循环）
   let converged = false;
 
   for (let round = 0; round < maxRounds; round++) {
-    critic.setUserContext?.({ text, skeleton: current });
+    critic.setUserContext?.(
+      combo
+        ? { text, skeleton: current, subjects: { descriptions: subjects, layout: layoutUsed } }
+        : { text, skeleton: current }
+    );
     let criticOut;
     try {
       criticOut = await critic.review({ png: rendered.png, text, skeleton: current });
@@ -86,12 +126,28 @@ export async function runLoop({
     }
     if (round + 1 >= maxRounds) break;
 
-    const pick = pickApplicable(current, criticOut, applied);
+    const pick = combo ? pickApplicableMulti(current, criticOut, applied) : pickApplicable(current, criticOut, applied);
     if (!pick) break; // 无可执行建议，交当前最优
     applied.add(pick.signature);
-    entry.appliedIssue = { part: pick.issue.part, ...pick.issue.suggestion, problem: pick.issue.problem };
-    current = pick.nextSkeleton;
-    rendered = renderSkeleton(current, base);
+    entry.appliedIssue = {
+      ...(combo ? { subject: pick.subject } : {}),
+      part: pick.issue.part,
+      ...pick.issue.suggestion,
+      problem: pick.issue.problem,
+    };
+    const beforeImage = rendered.image;
+    current = combo ? pick.nextSkeletons : pick.nextSkeleton;
+    rendered = combo
+      ? renderSubjects(current, { ...base, layout: layoutUsed })
+      : renderSkeleton(current, base);
+    // B3 双信号：确定性渲染检查——该 patch 是否真的在像素层面产生了有效变化
+    entry.patchEffect = await verifyPatchEffect({ before: beforeImage, after: rendered.image }).catch((e) => ({
+      available: false,
+      effective: null,
+      action: null,
+      reasons: [`渲染检查失败: ${e.message}`],
+      summary: null,
+    }));
   }
 
   const scored = history.filter((h) => typeof h.score === "number");

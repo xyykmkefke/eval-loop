@@ -32,10 +32,13 @@ export function createCritic(options = {}) {
   const kind = options.kind ?? process.env.T2S_CRITIC ?? "mock";
   let userText = "";
   let contextSkeleton = null;
-  /** loop 通过 setUserContext({text, skeleton}) 注入评分上下文。 */
-  const setUserContext = ({ text, skeleton }) => {
+  let contextCombo = false;
+  /** loop 通过 setUserContext({text, skeleton, subjects}) 注入评分上下文。
+   *  多主体时 skeleton 是骨架数组，subjects = {descriptions, layout}。 */
+  const setUserContext = ({ text, skeleton, subjects }) => {
     contextSkeleton = skeleton;
-    userText = buildCriticUserPrompt(text, skeleton);
+    contextCombo = Array.isArray(skeleton);
+    userText = buildCriticUserPrompt(text, skeleton, subjects);
   };
   if (kind === "scripted") {
     const responses = [...options.responses];
@@ -58,6 +61,17 @@ export function createCritic(options = {}) {
       async review() {
         const round = calls++;
         if (round === 0 && contextSkeleton) {
+          // 多主体：只挑 subject 0 的椭圆，issue 带 subject 序号
+          if (contextCombo) {
+            const target = contextSkeleton[0]?.parts.find((p) => p.shape?.type === "ellipse");
+            if (target) {
+              return {
+                score: 5, form: 5, consistency: 5,
+                verdict: "演示轮：主体 0 位置偏高",
+                issues: [{ part: target.id, subject: 0, problem: "位置偏高", suggestion: { field: "cy", delta: "+20" } }],
+              };
+            }
+          }
           const target = contextSkeleton.parts.find((p) => p.shape?.type === "ellipse");
           if (target) {
             return {
@@ -95,7 +109,7 @@ export function createCritic(options = {}) {
             temperature,
             response_format: { type: "json_object" },
             messages: [
-              { role: "system", content: buildCriticSystemPrompt() },
+              { role: "system", content: buildCriticSystemPrompt(contextCombo) },
               {
                 role: "user",
                 content: [

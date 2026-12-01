@@ -9,9 +9,20 @@
  */
 
 export const CRITIC_PROMPT_VERSION = "critic-v3";
+export const CRITIC_COMBO_PROMPT_VERSION = "critic-v3-combo";
 
-export function buildCriticSystemPrompt() {
-  return `你是扁平插画评审器：对照**原始描述**从两个独立维度给渲染图打分，并对主要问题给出**可执行的修改建议**（六类 op）。
+const COMBO_RULES = `
+# 多主体模式（combo）补充规则
+- 图中主体按排布方向依次编号：row=从左到右为 subject 0,1,...；column=从上到下为 subject 0,1,...；
+- **每个 issue 必须带 "subject": 主体序号（0 起的整数）**——part 引用的是该主体骨架里的 id，不同主体的 id 可能重名，靠 subject 消歧；
+- form 按**整幅图**评（跨主体的构图、间距、各自形态都算）；consistency 按主体逐个对照各自描述评；
+- 某个主体自身的问题，只给指向那个主体的 issue，不要给跨主体操作。
+
+# 多主体示例（描述「一只猫和一个雪人」，row 排布，雪人缺帽子）
+{"form":7,"consistency":5,"score":6,"verdict":"猫完好；雪人缺帽子","issues":[{"part":"head","subject":1,"problem":"缺帽子","suggestion":{"op":"add","value":{"id":"hat","role":"accent","shape":{"type":"ellipse","cx":400,"cy":150,"rx":120,"ry":45}}}}]}`;
+
+export function buildCriticSystemPrompt(combo = false) {
+  return `你是扁平插画评审器：对照**原始描述**从两个独立维度给渲染图打分，并对主要问题给出**可执行的修改建议**（六类 op）。${combo ? COMBO_RULES : ""}
 
 # 输出格式（硬性）
 只输出一个 JSON 对象，不要 markdown、不要解释：
@@ -57,8 +68,25 @@ export function buildCriticSystemPrompt() {
 {"form":8,"consistency":5,"score":7,"verdict":"猫形态完好，但描述中的帽子缺失","issues":[{"part":"head","problem":"缺帽子","suggestion":{"op":"add","value":{"id":"hat","role":"accent","shape":{"type":"ellipse","cx":400,"cy":150,"rx":120,"ry":45}}}}]}`;
 }
 
-/** 评分轮的用户消息：描述 + 当前骨架（供 part 引用）+ 图像（由 provider 拼装）。 */
-export function buildCriticUserPrompt(text, skeleton) {
+/** 评分轮的用户消息：描述 + 当前骨架（供 part 引用）+ 图像（由 provider 拼装）。
+ *  多主体时传 skeletons 数组 + 各主体描述（subjects），骨架逐主体列出。 */
+export function buildCriticUserPrompt(text, skeleton, subjects = null) {
+  if (Array.isArray(skeleton)) {
+    const n = skeleton.length;
+    const axis = subjects?.layout === "column" ? "从上到下" : "从左到右";
+    const per = skeleton
+      .map((sk, i) => {
+        const desc = Array.isArray(subjects?.descriptions) ? `（描述：${subjects.descriptions[i] ?? "无"}）` : "";
+        return `主体 ${i}${desc}（${axis}第 ${i + 1} 个）骨架：\n${JSON.stringify(sk)}`;
+      })
+      .join("\n\n");
+    return `原始描述：${text}
+
+多主体画面（共 ${n} 个主体，${axis}依次为 subject 0..${n - 1}）：
+${per}
+
+请对照图片输出评分 JSON（每个 issue 必须带 subject 序号）。`;
+  }
   return `原始描述：${text}
 
 当前骨架（parts 的 id 供引用）：

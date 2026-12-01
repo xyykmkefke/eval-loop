@@ -1,0 +1,184 @@
+/**
+ * 多主体闭环测试（combo）：renderSubjects / pickApplicableMulti 主体路由 /
+ * critic schema subject 字段 / mock critic 多主体 / runLoop combo 全链路 / render-check 双信号。
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import { criticErrors, createCritic } from "../src/critic.js";
+import { pickApplicableMulti } from "../src/patch.js";
+import { renderSkeleton, renderSubjects, runLoop } from "../src/loop.js";
+import { verifyPatchEffect } from "../src/render-check.js";
+import { createProvider } from "../../text2skeleton/src/llm.js";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const T2S = join(HERE, "..", "..", "text2skeleton");
+const snowman = () => JSON.parse(readFileSync(join(T2S, "fixtures", "snowman.json"), "utf8"));
+const cat = () => JSON.parse(readFileSync(join(T2S, "..", "genart-runtime", "examples", "skeletons", "cat.json"), "utf8"));
+
+// ————— renderSubjects —————
+
+test("renderSubjects: 骨架数组 → combo 包 + RGBA 帧", () => {
+  const r = renderSubjects([cat(), snowman()], { seed: 7 });
+  assert.equal(r.pack.algorithm.id, "skeleton-combo");
+  assert.ok(r.svg.includes("<svg"));
+  assert.ok(r.png.length > 0);
+  assert.equal(r.image.width, 800);
+  assert.equal(r.image.data.length, 800 * 800 * 4);
+});
+
+test("renderSubjects: 1 个 / 5 个骨架直接拒绝", () => {
+  assert.throws(() => renderSubjects([cat()]), /2–4/);
+  assert.throws(() => renderSubjects([cat(), snowman(), cat(), snowman(), cat()]), /2–4/);
+});
+
+test("renderSubjects: column 布局可用，指纹随 layout 变化", () => {
+  const row = renderSubjects([cat(), snowman()], { seed: 7, layout: "row" });
+  const col = renderSubjects([cat(), snowman()], { seed: 7, layout: "column" });
+  assert.notEqual(row.pack.fingerprint, col.pack.fingerprint);
+});
+
+// ————— pickApplicableMulti —————
+
+test("pickApplicableMulti: subject 路由——只改目标主体，其余原样", () => {
+  const a = snowman(), b = snowman();
+  const issue = { part: "ball-bottom", subject: 1, problem: "偏高", suggestion: { field: "cy", delta: "+20" } };
+  const pick = pickApplicableMulti([a, b], { issues: [issue] }, new Set());
+  assert.ok(pick);
+  assert.equal(pick.subject, 1);
+  assert.equal(pick.signature.startsWith("s1:"), true);
+  assert.equal(pick.nextSkeletons[0], a); // 主体 0 原引用未动
+  const before = a.parts.find((p) => p.id === "ball-bottom").shape.cy;
+  const after = pick.nextSkeletons[1].parts.find((p) => p.id === "ball-bottom").shape.cy;
+  assert.equal(after, before + 20);
+});
+
+test("pickApplicableMulti: subject 缺省按 0；越界跳过后试下一条", () => {
+  const s = snowman();
+  const issue0 = { part: "ball-bottom", problem: "偏高", suggestion: { field: "cy", delta: "+20" } };
+  const p1 = pickApplicableMulti([s], { issues: [issue0] }, new Set());
+  assert.equal(p1.subject, 0);
+  const issues = [
+    { part: "x", subject: 9, problem: "越界", suggestion: { field: "cy", delta: "+10" } },
+    { part: "ball-bottom", subject: 0, problem: "偏高", suggestion: { field: "cy", delta: "+15" } },
+  ];
+  const p2 = pickApplicableMulti([snowman()], { issues }, new Set());
+  assert.equal(p2.subject, 0);
+  assert.equal(p2.issue.part, "ball-bottom");
+});
+
+test("pickApplicableMulti: 全部不可执行返回 null", () => {
+  const p = pickApplicableMulti([snowman()], { issues: [{ part: "no-such", problem: "x", suggestion: { field: "cy", delta: "+5" } }] }, new Set());
+  assert.equal(p, null);
+});
+
+// ————— critic schema v4：subject 字段 —————
+
+test("critic schema: issue.subject 合法整数通过，字符串/越界拒绝", () => {
+  const base = { score: 6, form: 6, consistency: 6, issues: [] };
+  assert.equal(criticErrors({ ...base, issues: [{ part: "a", subject: 1, problem: "b", suggestion: { field: "cy", delta: "+10" } }] }), null);
+  assert.ok(criticErrors({ ...base, issues: [{ part: "a", subject: "1", problem: "b", suggestion: { field: "cy", delta: "+10" } }] }) !== null);
+  assert.ok(criticErrors({ ...base, issues: [{ part: "a", subject: 7, problem: "b", suggestion: { field: "cy", delta: "+10" } }] }) !== null);
+});
+
+// ————— mock critic 多主体 —————
+
+test("mock critic: 骨架数组上下文 → 首轮 issue 带 subject:0", async () => {
+  const critic = createCritic({ kind: "mock" });
+  critic.setUserContext({ text: "猫和雪人", skeleton: [cat(), snowman()] });
+  const out = await critic.review({ png: Buffer.alloc(0) });
+  assert.equal(out.score, 5);
+  assert.equal(out.issues[0].subject, 0);
+  const again = await critic.review({ png: Buffer.alloc(0) });
+  assert.equal(again.score, 8);
+});
+
+// ————— runLoop combo 全链路 —————
+
+test("runLoop combo: 规划 → 双主体 → 主体 1 收 patch → 第二轮收敛", async () => {
+  const provider = createProvider({
+    kind: "scripted",
+    responses: ['{"layout":"row","subjects":["一只猫","一个雪人"]}', JSON.stringify(cat()), JSON.stringify(snowman())],
+  });
+  const critic = createCritic({
+    kind: "scripted",
+    responses: [
+      { score: 5, form: 5, consistency: 5, verdict: "雪人位置偏高", issues: [{ part: "ball-bottom", subject: 1, problem: "偏高", suggestion: { field: "cy", delta: "+20" } }] },
+      { score: 8, form: 8, consistency: 8, verdict: "收敛", issues: [] },
+    ],
+  });
+  const r = await runLoop({ text: "画一只猫和一个雪人", provider, critic, seed: 7, combo: true, threshold: 7 });
+  assert.equal(r.ok, true);
+  assert.equal(r.converged, true);
+  assert.equal(r.history.length, 2);
+  // 主体路由正确：patch 打在 subject 1
+  assert.equal(r.history[0].appliedIssue.subject, 1);
+  const sk1 = r.history[1].skeleton[1];
+  const cyAfter = sk1.parts.find((p) => p.id === "ball-bottom").shape.cy;
+  const cyBefore = r.history[0].skeleton[1].parts.find((p) => p.id === "ball-bottom").shape.cy;
+  assert.equal(cyAfter, cyBefore + 20);
+  // B3 双信号：patchEffect 已生成且判定为有效修改
+  assert.equal(r.history[0].patchEffect.available, true);
+  assert.equal(r.history[0].patchEffect.effective, true);
+});
+
+test("runLoop combo: 规划器耗尽 → stage=plan", async () => {
+  const provider = createProvider({ kind: "scripted", responses: ["不会", "还是不会"] });
+  const critic = createCritic({ kind: "scripted", responses: [] });
+  const r = await runLoop({ text: "画只猫", provider, critic, combo: true });
+  assert.equal(r.ok, false);
+  assert.equal(r.stage, "plan");
+});
+
+// ————— render-check（visual-assert 双信号） —————
+
+const BLUE = [40, 90, 200, 255];
+function solid(w, h, rgb = BLUE) {
+  const data = Buffer.alloc(w * h * 4);
+  for (let i = 0; i < w * h; i++) data.set(rgb, i * 4);
+  return { width: w, height: h, data };
+}
+function withRect(img, x0, y0, x1, y1, rgb = [220, 60, 60, 255]) {
+  const data = Buffer.from(img.data);
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) data.set(rgb, (y * img.width + x) * 4);
+  return { width: img.width, height: img.height, data };
+}
+
+test("verifyPatchEffect: 全同帧 → no-op（effective=false）", async () => {
+  const a = solid(64, 64);
+  const r = await verifyPatchEffect({ before: a, after: solid(64, 64) });
+  assert.equal(r.available, true);
+  assert.equal(r.effective, false);
+  assert.equal(r.summary.raw, 0);
+});
+
+test("verifyPatchEffect: 新增色块 → real 变化（effective=true）", async () => {
+  const a = solid(64, 64);
+  const b = withRect(a, 20, 20, 40, 40);
+  const r = await verifyPatchEffect({ before: a, after: b });
+  assert.equal(r.available, true);
+  assert.equal(r.effective, true);
+  assert.ok(r.summary.real > 0);
+  assert.ok(r.reasons.some((s) => s.includes("真实内容变化")));
+});
+
+test("verifyPatchEffect: ±2px 内平移 → drift 归因（v0 漂移搜索窗）", async () => {
+  const block = (x0) => withRect(solid(64, 64), x0, 20, x0 + 16, 36);
+  const r = await verifyPatchEffect({ before: block(8), after: block(10) });
+  assert.equal(r.available, true);
+  assert.equal(r.effective, true);
+  assert.ok(r.summary.drift > 0, `应识别为整像素平移，实际 ${JSON.stringify(r.summary)}`);
+});
+
+test("verifyPatchEffect: 大位移（>2px）按设计归 real——仍是有效修改", async () => {
+  const block = (x0) => withRect(solid(64, 64), x0, 20, x0 + 16, 36);
+  const r = await verifyPatchEffect({ before: block(8), after: block(20) });
+  assert.equal(r.effective, true);
+  assert.ok(r.summary.real > 0);
+});
+
+test("verifyPatchEffect: 尺寸不一致抛错（v0 不做跨尺寸比对）", async () => {
+  await assert.rejects(() => verifyPatchEffect({ before: solid(64, 64), after: solid(32, 32) }), /尺寸不一致/);
+});

@@ -184,6 +184,30 @@ export function applyIssue(skeleton, issue) {
 }
 
 /**
+ * 多主体路由：从评分的 issues 里选出**可安全执行**的 top-1，应用到 subjects[target]。
+ * issue.subject 指定主体序号（缺省 0，向后兼容）；越界直接跳过。
+ * @param applied 签名集合（含 subject 前缀），防抖动循环。
+ * @returns {issue, subject, signature, nextSkeletons} 或 null（无可执行建议）。
+ */
+export function pickApplicableMulti(subjects, critic, applied) {
+  for (const issue of critic.issues ?? []) {
+    const subject = Number.isInteger(issue?.subject) ? issue.subject : 0;
+    if (subject < 0 || subject >= subjects.length) continue;
+    try {
+      const sig = issueSignature(issue);
+      const multiSig = `s${subject}:${sig}`;
+      if (applied.has(multiSig)) continue;
+      const next = applyIssue(subjects[subject], issue);
+      const nextSkeletons = subjects.map((sk, i) => (i === subject ? next : sk));
+      return { issue, subject, signature: multiSig, nextSkeletons };
+    } catch {
+      // 该条不可执行 → 试下一条
+    }
+  }
+  return null;
+}
+
+/**
  * 从评分的 issues 里选出**可安全执行**的 top-1（跳过不可执行/已用尽的）。
  * @param applied issueSignature 集合，防抖动循环。
  * @returns {issue, signature, nextSkeleton} 或 null（无可执行建议）。
