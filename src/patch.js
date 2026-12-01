@@ -33,6 +33,9 @@ function bbox(p) {
     const r = Math.max(p.shape.rx, p.shape.ry);
     return [p.shape.cx - r, p.shape.cy - r, p.shape.cx + r, p.shape.cy + r];
   }
+  if (p.shape?.type === "rect") {
+    return [p.shape.x, p.shape.y, p.shape.x + p.shape.w, p.shape.y + p.shape.h];
+  }
   if (p.shape?.type === "polygon") {
     const xs = p.shape.points.map((q) => q.x);
     const ys = p.shape.points.map((q) => q.y);
@@ -136,7 +139,7 @@ function applyReplace(skeleton, idx, suggestion) {
     t.role = v.role;
   }
   if (v.shape !== undefined) {
-    if (!v.shape || !["ellipse", "polygon"].includes(v.shape.type)) throw new Error("replace 的 shape.type 仅支持 ellipse/polygon");
+    if (!v.shape || !["ellipse", "polygon", "rect"].includes(v.shape.type)) throw new Error("replace 的 shape.type 仅支持 ellipse/polygon/rect");
     t.shape = JSON.parse(JSON.stringify(v.shape));
   }
   if (v.role === undefined && v.shape === undefined) throw new Error("replace 的 value 至少含 role 或 shape 之一");
