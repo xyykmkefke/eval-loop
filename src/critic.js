@@ -10,6 +10,7 @@ import Ajv from "ajv";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildCriticSystemPrompt, buildCriticUserPrompt } from "./prompt-critic.js";
+import { chatCompletion } from "../../text2skeleton/src/llm.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const criticSchema = JSON.parse(readFileSync(join(HERE, "critic-schema.json"), "utf8"));
@@ -74,18 +75,22 @@ export function createCritic(options = {}) {
     const baseURL = options.baseURL ?? process.env.T2S_BASE_URL;
     const apiKey = options.apiKey ?? process.env.T2S_API_KEY;
     const model = options.model ?? process.env.T2S_VLM_MODEL;
-    if (!baseURL || !apiKey || !model) {
-      throw new Error("openai critic 需要 T2S_BASE_URL / T2S_API_KEY / T2S_VLM_MODEL（或构造参数）");
+    const headers = options.headers ?? (process.env.T2S_HEADERS ? JSON.parse(process.env.T2S_HEADERS) : {});
+    if (!baseURL || !model || (!apiKey && !Object.keys(headers).length)) {
+      throw new Error("openai critic 需要 T2S_BASE_URL / T2S_API_KEY / T2S_VLM_MODEL（或构造参数；网关用自定义头鉴权时可免 apiKey）");
     }
     return {
       kind,
       setUserContext,
       async review({ png, temperature = 0.2 } = {}) {
         const b64 = Buffer.isBuffer(png) ? png.toString("base64") : Buffer.from(png).toString("base64");
-        const res = await fetch(`${baseURL.replace(/\/$/, "")}/chat/completions`, {
-          method: "POST",
-          headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
-          body: JSON.stringify({
+        const content = await chatCompletion({
+          baseURL,
+          apiKey,
+          model,
+          headers,
+          label: "VLM",
+          payload: {
             model,
             temperature,
             response_format: { type: "json_object" },
@@ -99,11 +104,9 @@ export function createCritic(options = {}) {
                 ],
               },
             ],
-          }),
+          },
         });
-        if (!res.ok) throw new Error(`VLM HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`);
-        const data = await res.json();
-        return JSON.parse(data.choices?.[0]?.message?.content ?? "{}");
+        return JSON.parse(content || "{}");
       },
     };
   }
