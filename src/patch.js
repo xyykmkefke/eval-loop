@@ -185,23 +185,28 @@ export function applyIssue(skeleton, issue) {
 
 /**
  * 多主体路由：从评分的 issues 里选出**可安全执行**的 top-1，应用到 subjects[target]。
- * issue.subject 指定主体序号（缺省 0，向后兼容）；越界直接跳过。
+ * issue.subject 指定主体序号；缺省时按 0,1,2,… 顺序逐主体尝试（VLM 漏写 subject 的
+ * 恢复路径——part id 在哪个主体存在就路由到哪个）；越界直接跳过。
  * @param applied 签名集合（含 subject 前缀），防抖动循环。
  * @returns {issue, subject, signature, nextSkeletons} 或 null（无可执行建议）。
  */
 export function pickApplicableMulti(subjects, critic, applied) {
   for (const issue of critic.issues ?? []) {
-    const subject = Number.isInteger(issue?.subject) ? issue.subject : 0;
-    if (subject < 0 || subject >= subjects.length) continue;
-    try {
-      const sig = issueSignature(issue);
-      const multiSig = `s${subject}:${sig}`;
-      if (applied.has(multiSig)) continue;
-      const next = applyIssue(subjects[subject], issue);
-      const nextSkeletons = subjects.map((sk, i) => (i === subject ? next : sk));
-      return { issue, subject, signature: multiSig, nextSkeletons };
-    } catch {
-      // 该条不可执行 → 试下一条
+    const explicit = Number.isInteger(issue?.subject) ? issue.subject : null;
+    if (explicit !== null && (explicit < 0 || explicit >= subjects.length)) continue;
+    const order = explicit !== null ? [explicit] : [...subjects.keys()];
+    for (const subject of order) {
+      try {
+        const sig = issueSignature(issue);
+        const multiSig = `s${subject}:${sig}`;
+        if (applied.has(multiSig)) continue;
+        const next = applyIssue(subjects[subject], issue);
+        const nextSkeletons = subjects.map((sk, i) => (i === subject ? next : sk));
+        return { issue, subject, signature: multiSig, nextSkeletons };
+      } catch {
+        // 该主体上不可执行 → 显式 subject 直接结束；缺省则试下一个主体
+        if (explicit !== null) break;
+      }
     }
   }
   return null;

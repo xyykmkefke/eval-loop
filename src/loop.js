@@ -72,13 +72,21 @@ export async function runLoop({
   const base = { seed, palette, width, height };
 
   let current, subjects, layoutUsed, rendered;
-  if (combo) {
+  // 运行时判定闭环形态：combo 请求但规划器拆出单主体（mode:"single"）时退化为单主体闭环
+  let isCombo = combo;
+  if (isCombo) {
     const r0 = await textToSkeletons({ text, provider, seed, palette, layout, width, height });
     if (!r0.ok) return { ok: false, stage: r0.stage ?? "semantic", attempts: r0.attempts, perSubject: r0.perSubject, meta: r0.meta };
-    current = r0.skeletons;
-    subjects = r0.subjects;
-    layoutUsed = r0.layout;
-    rendered = renderSubjects(current, { ...base, layout: layoutUsed });
+    if (r0.mode === "single") {
+      isCombo = false;
+      current = r0.skeleton;
+      rendered = renderSkeleton(current, base);
+    } else {
+      current = r0.skeletons;
+      subjects = r0.subjects;
+      layoutUsed = r0.layout;
+      rendered = renderSubjects(current, { ...base, layout: layoutUsed });
+    }
   } else {
     const r0 = await textToSkeleton({ text, provider, seed, palette, width, height });
     if (!r0.ok) return { ok: false, stage: "semantic", attempts: r0.attempts, meta: r0.meta };
@@ -92,7 +100,7 @@ export async function runLoop({
 
   for (let round = 0; round < maxRounds; round++) {
     critic.setUserContext?.(
-      combo
+      isCombo
         ? { text, skeleton: current, subjects: { descriptions: subjects, layout: layoutUsed } }
         : { text, skeleton: current }
     );
@@ -126,18 +134,18 @@ export async function runLoop({
     }
     if (round + 1 >= maxRounds) break;
 
-    const pick = combo ? pickApplicableMulti(current, criticOut, applied) : pickApplicable(current, criticOut, applied);
+    const pick = isCombo ? pickApplicableMulti(current, criticOut, applied) : pickApplicable(current, criticOut, applied);
     if (!pick) break; // 无可执行建议，交当前最优
     applied.add(pick.signature);
     entry.appliedIssue = {
-      ...(combo ? { subject: pick.subject } : {}),
+      ...(isCombo ? { subject: pick.subject } : {}),
       part: pick.issue.part,
       ...pick.issue.suggestion,
       problem: pick.issue.problem,
     };
     const beforeImage = rendered.image;
-    current = combo ? pick.nextSkeletons : pick.nextSkeleton;
-    rendered = combo
+    current = isCombo ? pick.nextSkeletons : pick.nextSkeleton;
+    rendered = isCombo
       ? renderSubjects(current, { ...base, layout: layoutUsed })
       : renderSkeleton(current, base);
     // B3 双信号：确定性渲染检查——该 patch 是否真的在像素层面产生了有效变化
@@ -152,5 +160,5 @@ export async function runLoop({
 
   const scored = history.filter((h) => typeof h.score === "number");
   const best = scored.length > 0 ? scored.reduce((a, b) => (b.score > a.score ? b : a)) : history[history.length - 1];
-  return { ok: true, best, history, rounds: history.length, threshold, converged };
+  return { ok: true, best, history, rounds: history.length, threshold, converged, mode: isCombo ? "combo" : "single" };
 }

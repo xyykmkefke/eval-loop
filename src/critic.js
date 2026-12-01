@@ -11,6 +11,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildCriticSystemPrompt, buildCriticUserPrompt } from "./prompt-critic.js";
 import { chatCompletion } from "../../text2skeleton/src/llm.js";
+import { extractJSON } from "../../text2skeleton/src/pipeline.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const criticSchema = JSON.parse(readFileSync(join(HERE, "critic-schema.json"), "utf8"));
@@ -71,6 +72,8 @@ export function createCritic(options = {}) {
                 issues: [{ part: target.id, subject: 0, problem: "位置偏高", suggestion: { field: "cy", delta: "+20" } }],
               };
             }
+            // 主体 0 无椭圆部件：无可演示建议，直接给收敛分
+            return { score: 8, form: 8, consistency: 8, verdict: "收敛", issues: [] };
           }
           const target = contextSkeleton.parts.find((p) => p.shape?.type === "ellipse");
           if (target) {
@@ -120,7 +123,10 @@ export function createCritic(options = {}) {
             ],
           },
         });
-        return JSON.parse(content || "{}");
+        // 容错解析：VLM 偶尔用 markdown 栅栏/前后说明包裹 JSON——与语义层同一提取器
+        const ex = extractJSON(content);
+        if (!ex.ok) throw new Error(`VLM 输出无法解析为 JSON: ${ex.error}`);
+        return ex.value;
       },
     };
   }

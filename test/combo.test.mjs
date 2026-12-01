@@ -74,6 +74,19 @@ test("pickApplicableMulti: 全部不可执行返回 null", () => {
   assert.equal(p, null);
 });
 
+test("pickApplicableMulti: subject 缺省且主体 0 无此 part → 跨主体恢复路由到主体 1", () => {
+  // VLM 漏写 subject 时的恢复路径：part id 在哪个主体存在就路由到哪个
+  const a = snowman(), b = snowman();
+  const issue = { part: "ball-bottom", problem: "偏高", suggestion: { field: "cy", delta: "+20" } }; // 无 subject
+  const applied = new Set(["s0:move:ball-bottom:cy:+"]); // 主体 0 已试过该签名
+  const pick = pickApplicableMulti([a, b], { issues: [issue] }, applied);
+  assert.ok(pick, "应路由到主体 1 而非整体放弃");
+  assert.equal(pick.subject, 1);
+  assert.equal(pick.signature.startsWith("s1:"), true);
+  const before = b.parts.find((p) => p.id === "ball-bottom").shape.cy;
+  assert.equal(pick.nextSkeletons[1].parts.find((p) => p.id === "ball-bottom").shape.cy, before + 20);
+});
+
 // ————— critic schema v4：subject 字段 —————
 
 test("critic schema: issue.subject 合法整数通过，字符串/越界拒绝", () => {
