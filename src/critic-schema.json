@@ -1,0 +1,41 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "eval-loop/critic-output-v1",
+  "title": "评估环 VLM 评分输出（critic-output/v1）",
+  "description": "VLM 对照原文本描述给渲染图打分，并对每个问题给出指向 part + 可执行字段的修改建议。feedback 必须结构化，禁止自由文本直通。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["score", "issues"],
+  "properties": {
+    "score": { "type": "integer", "minimum": 0, "maximum": 10 },
+    "verdict": { "type": "string", "maxLength": 120 },
+    "issues": {
+      "type": "array",
+      "maxItems": 5,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["part", "problem", "suggestion"],
+        "properties": {
+          "part": { "type": "string", "minLength": 1, "maxLength": 40, "description": "骨架 parts 中的部件 id（必须原样引用给出的 id）" },
+          "problem": { "type": "string", "maxLength": 60 },
+          "suggestion": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["field", "delta"],
+            "properties": {
+              "field": { "enum": ["cx", "cy", "rx", "ry", "width"] },
+              "delta": {
+                "description": "相对增量字符串（如 \"+40\" / \"-15\"）或绝对数值",
+                "oneOf": [
+                  { "type": "string", "pattern": "^[+-]\\d+(\\.\\d+)?$" },
+                  { "type": "number" }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

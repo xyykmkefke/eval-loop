@@ -1,0 +1,16 @@
+{
+  "$comment": "E1 人工标尺基线：对 ../text2skeleton output/e2e 九张渲染图的人工评分（多模态评审）。真实 VLM 接入后（T2S_CRITIC=openai）可对照此表复跑一致率验收（要求 ≥8/10）。",
+  "labels": [
+    { "image": "e2e-snowman-42-dorian.png", "human_score": 9, "note": "三球/礼帽/围巾/扣子/树枝手齐全，腮红可见度略弱" },
+    { "image": "e2e-rocket-2026-aubade.png", "human_score": 9, "note": "鼻锥/舷窗/侧翼/尾焰/星线齐全" },
+    { "image": "e2e-mushroom-42-dorian.png", "human_score": 8, "note": "伞盖斑点表情齐全；blush 灰斑感略重（调色板层）" },
+    { "image": "e2e-cat-618-dorian.png", "human_score": 9, "note": "S1 转写骨架，细节完整" },
+    { "image": "e2e-bot-271-nocturne.png", "human_score": 8, "note": "机器人形态成立" },
+    { "image": "e2e-penguin-42-dorian.png", "human_score": 9, "note": "翅膀埋缝修复后形态完整" },
+    { "image": "e2e-rabbit-42-dorian.png", "human_score": 8, "note": "头身重叠修复后衔接良好" },
+    { "image": "e2e-christmas-tree-42-dorian.png", "human_score": 9, "note": "三层冠/星星/装饰球/花环/雪地齐全" },
+    { "image": "e2e-tea-42-dorian.png", "human_score": 9, "note": "杯体/把手/茶面/蒸汽/茶包标签齐全" }
+  ],
+  "expected_mean": 8.7,
+  "acceptance": "评分与人工判断一致 ≥8/10"
+}
