@@ -8,9 +8,29 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
+      # 评估环依赖两个兄弟仓库（../text2skeleton 与 ../genart-runtime 相对导入）；
+      # visual-assert 是本地未建远端的仓库——render-check 在其缺席时按设计降级（available:false）
       - uses: actions/checkout@v4
+        with:
+          path: eval-loop
+      - uses: actions/checkout@v4
+        with:
+          repository: xyykmkefke/text2skeleton
+          path: text2skeleton
+      - uses: actions/checkout@v4
+        with:
+          repository: xyykmkefke/genart-runtime
+          path: genart-runtime
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install
-      - run: npm test
+      - name: Install deps (eval-loop)
+        run: npm install
+        working-directory: eval-loop
+      # 兄弟仓库 text2skeleton 的 ajv 是运行时依赖，必须装（genart-runtime 无运行时依赖可免装）
+      - name: Install deps (text2skeleton)
+        run: npm install
+        working-directory: text2skeleton
+      - name: Run tests
+        run: npm test
+        working-directory: eval-loop
