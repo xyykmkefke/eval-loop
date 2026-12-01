@@ -80,8 +80,8 @@ test("pickApplicable: 跳过不可执行项取下一条；签名防抖动", () =
   };
   const pick = pickApplicable(sk, critic, new Set());
   assert.equal(pick.issue.part, "eye-l");
-  // 同签名已应用过 → 跳过防抖动
-  const pick2 = pickApplicable(sk, critic, new Set(["eye-l:cy:+"]));
+  // 同签名已应用过 → 跳过防抖动（v2 签名格式 op:part:field:dir）
+  const pick2 = pickApplicable(sk, critic, new Set(["move:eye-l:cy:+"]));
   assert.equal(pick2, null);
 });
 
