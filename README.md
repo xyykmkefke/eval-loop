@@ -36,7 +36,7 @@ T2S_PROVIDER=openai T2S_CRITIC=openai \
 T2S_BASE_URL=... T2S_API_KEY=... T2S_MODEL=... T2S_VLM_MODEL=... \
   node cli.mjs "一只戴圣诞帽的雪人" --threshold 8 --max-rounds 3
 
-npm test   # 14 项测试
+npm test   # 44 项测试
 ```
 
 产物（`output/loop/<slug>/`）：`round-N/`（每轮 skeleton.json + art.json + render.png，
@@ -59,7 +59,7 @@ examples/critic-labels.json   E1 人工标尺基线（9 张图人工分，供真
 | 里程碑 | 结果 |
 |---|---|
 | E1 评分器 | ✅ critic-v3 双维度；**真实 VLM form 维 ±1 一致率 9/9 达标**（对齐人工形态口径，见 text2skeleton/docs/real-endpoint-verification.md） |
-| E2 回调执行 | ✅ 部件级修改 100% 落到合法 params：非法 delta/幽灵部件/字段不适用/合并出界全部拒绝回退（8 项测试） |
+| E2 回调执行 | ✅ 部件级修改 100% 落到合法 params：非法 delta/幽灵部件/字段不适用/合并出界全部拒绝回退（15 项测试，含 combo 多主体 subject 路由） |
 | E3 闭环联调 | ✅ 闭环剧本测试全过（收敛/不收敛交最优/防抖动/评分失败兜底）；mock 全链路 CLI 实测 2 轮达标、每轮留痕、看图核验 patch 生效 |
 
 验收口径（如实记录）：闭环逻辑（patch 合并 + 重渲染 + 指纹 + 留痕）全部真实管线验证；
