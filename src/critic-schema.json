@@ -1,13 +1,15 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "eval-loop/critic-output-v2",
-  "title": "评估环 VLM 评分输出（critic-output/v2）",
-  "description": "VLM 对照原文本描述给渲染图打分，并对每个问题给出指向 part 的可执行修改建议（六类 op）。feedback 必须结构化，禁止自由文本直通。",
+  "$id": "eval-loop/critic-output-v3",
+  "title": "评估环 VLM 评分输出（critic-output/v3，双维度）",
+  "description": "VLM 对照原文本描述给渲染图打分：form（形态完整）与 consistency（描述一致）分开评，score 为二者均值四舍五入；每个问题给出指向 part 的可执行修改建议（六类 op）。feedback 必须结构化，禁止自由文本直通。",
   "type": "object",
   "additionalProperties": false,
-  "required": ["score", "issues"],
+  "required": ["score", "form", "consistency", "issues"],
   "properties": {
-    "score": { "type": "integer", "minimum": 0, "maximum": 10 },
+    "score": { "type": "integer", "minimum": 0, "maximum": 10, "description": "round((form+consistency)/2)" },
+    "form": { "type": "integer", "minimum": 0, "maximum": 10, "description": "形态完整：部件齐全、无错位、无畸形、比例自然（与人工形态完整口径对齐）" },
+    "consistency": { "type": "integer", "minimum": 0, "maximum": 10, "description": "描述一致：主体对不对、姿态与关键特征是否体现" },
     "verdict": { "type": "string", "maxLength": 120 },
     "issues": {
       "type": "array",

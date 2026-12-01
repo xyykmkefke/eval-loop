@@ -61,13 +61,13 @@ export function createCritic(options = {}) {
           const target = contextSkeleton.parts.find((p) => p.shape?.type === "ellipse");
           if (target) {
             return {
-              score: 5,
+              score: 5, form: 5, consistency: 5,
               verdict: "演示轮：模拟评审发现位置偏高",
               issues: [{ part: target.id, problem: "位置偏高", suggestion: { field: "cy", delta: "+20" } }],
             };
           }
         }
-        return { score: 8, verdict: "收敛", issues: [] };
+        return { score: 8, form: 8, consistency: 8, verdict: "收敛", issues: [] };
       },
     };
   }

@@ -11,7 +11,7 @@
 ## 闭环
 
 ```
-渲染图 PNG ── VLM 评分（critic-v1 固定标尺 few-shot + 低温度）
+渲染图 PNG ── VLM 评分（critic-v3 双维度：form 形态完整 + consistency 描述一致，score 为均值）
    │   输出 { score 0..10, issues: [{ part, problem, suggestion:{field, delta} }] }
    │   校验：ajv（critic-schema.json draft-07）
    ├─ score ≥ 阈值(默认7) → 交付（图 + 指纹 + 全程评分报告）
@@ -45,8 +45,8 @@ npm test   # 14 项测试
 ## 目录
 
 ```
-src/prompt-critic.js   critic-v1 模板（固定标尺 + 结构化输出规则 + few-shot）
-src/critic-schema.json 评分输出 draft-07 schema（score/issues/suggestion）
+src/prompt-critic.js   critic-v3 模板（双维度标尺 + 六类 op + few-shot）
+src/critic-schema.json 评分输出 draft-07 schema（score/form/consistency/issues/suggestion）
 src/critic.js          VLM provider：scripted(测试) / mock(演示编排) / openai vision
 src/patch.js           suggestion → 骨架 patch 合并（E2：100% 落到合法 params）
 src/loop.js            闭环编排（E3：评分→回调→重渲染，留痕与最优轮选择）
@@ -58,7 +58,7 @@ examples/critic-labels.json   E1 人工标尺基线（9 张图人工分，供真
 
 | 里程碑 | 结果 |
 |---|---|
-| E1 评分器 | ✅ prompt/schema/provider 全实现；**真实 VLM 一致率验收待端点**（人工标尺 9/9 已记录，均值 8.7） |
+| E1 评分器 | ✅ critic-v3 双维度；**真实 VLM form 维 ±1 一致率 9/9 达标**（对齐人工形态口径，见 text2skeleton/docs/real-endpoint-verification.md） |
 | E2 回调执行 | ✅ 部件级修改 100% 落到合法 params：非法 delta/幽灵部件/字段不适用/合并出界全部拒绝回退（8 项测试） |
 | E3 闭环联调 | ✅ 闭环剧本测试全过（收敛/不收敛交最优/防抖动/评分失败兜底）；mock 全链路 CLI 实测 2 轮达标、每轮留痕、看图核验 patch 生效 |
 

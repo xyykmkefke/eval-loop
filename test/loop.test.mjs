@@ -19,17 +19,17 @@ const snowman = () => JSON.parse(readFileSync(join(ROOT, "..", "text2skeleton", 
 // ————— E1: 评分输出校验 —————
 
 test("critic: 合法评分通过", () => {
-  const out = { score: 6, verdict: "耳朵偏高", issues: [{ part: "eye-l", problem: "偏高", suggestion: { field: "cy", delta: "+40" } }] };
+  const out = { score: 6, form: 6, consistency: 6, verdict: "耳朵偏高", issues: [{ part: "eye-l", problem: "偏高", suggestion: { field: "cy", delta: "+40" } }] };
   assert.equal(criticErrors(out), null);
 });
 
 test("critic: score 越界 / issues 结构错 / delta 非法 / field 未知 全部拒绝", () => {
-  assert.ok(criticErrors({ score: 11, issues: [] }) !== null);
+  assert.ok(criticErrors({ score: 11, form: 11, consistency: 11, issues: [] }) !== null);
   assert.ok(criticErrors({ score: 5 }) !== null); // 缺 issues
-  assert.ok(criticErrors({ score: 5, issues: [{ part: "a", problem: "b" }] }) !== null); // 缺 suggestion
-  assert.ok(criticErrors({ score: 5, issues: [{ part: "a", problem: "b", suggestion: { field: "cx", delta: "++5" } }] }) !== null);
-  assert.ok(criticErrors({ score: 5, issues: [{ part: "a", problem: "b", suggestion: { field: "color", delta: 1 } }] }) !== null);
-  assert.ok(criticErrors({ score: 5, issues: [], extra: 1 }) !== null); // 未知字段
+  assert.ok(criticErrors({ score: 5, form: 5, consistency: 5, issues: [{ part: "a", problem: "b" }] }) !== null); // 缺 suggestion
+  assert.ok(criticErrors({ score: 5, form: 5, consistency: 5, issues: [{ part: "a", problem: "b", suggestion: { field: "cx", delta: "++5" } }] }) !== null);
+  assert.ok(criticErrors({ score: 5, form: 5, consistency: 5, issues: [{ part: "a", problem: "b", suggestion: { field: "color", delta: 1 } }] }) !== null);
+  assert.ok(criticErrors({ score: 5, form: 5, consistency: 5, issues: [], extra: 1 }) !== null); // 未知字段
 });
 
 // ————— E2: patch 合并（验收：部件级修改 100% 落到合法 params） —————
@@ -71,7 +71,7 @@ test("applyIssue: 合并后出画布 → 深校验拒绝（不产出非法 param
 test("pickApplicable: 跳过不可执行项取下一条；签名防抖动", () => {
   const sk = snowman();
   const critic = {
-    score: 5,
+    score: 5, form: 5, consistency: 5,
     issues: [
       { part: "nope", problem: "幽灵部件", suggestion: { field: "cy", delta: "+10" } }, // 不存在 → 跳过
       { part: "hat-top", problem: "polygon 不支持", suggestion: { field: "rx", delta: "+10" } }, // 不适用 → 跳过
@@ -99,8 +99,8 @@ test("loop: 低分→修改→达标 收敛剧本", async () => {
   const critic = createCritic({
     kind: "scripted",
     responses: [
-      { score: 5, verdict: "眼睛偏高", issues: [{ part: "eye-l", problem: "偏高", suggestion: { field: "cy", delta: "+40" } }] },
-      { score: 8, verdict: "达标", issues: [] },
+      { score: 5, form: 5, consistency: 5, verdict: "眼睛偏高", issues: [{ part: "eye-l", problem: "偏高", suggestion: { field: "cy", delta: "+40" } }] },
+      { score: 8, form: 8, consistency: 8, verdict: "达标", issues: [] },
     ],
   });
   const r = await runLoop({ text: "戴礼帽的雪人", provider, critic, seed: 42, maxRounds: 3, threshold: 7 });
@@ -121,9 +121,9 @@ test("loop: 3 轮全低分 → 交最优一轮", async () => {
   const critic = createCritic({
     kind: "scripted",
     responses: [
-      { score: 5, issues: [{ part: "eye-l", problem: "偏高", suggestion: { field: "cy", delta: "+20" } }] },
-      { score: 6, issues: [{ part: "blush-l", problem: "腮红偏高", suggestion: { field: "cy", delta: "+15" } }] },
-      { score: 6, issues: [] },
+      { score: 5, form: 5, consistency: 5, issues: [{ part: "eye-l", problem: "偏高", suggestion: { field: "cy", delta: "+20" } }] },
+      { score: 6, form: 6, consistency: 6, issues: [{ part: "blush-l", problem: "腮红偏高", suggestion: { field: "cy", delta: "+15" } }] },
+      { score: 6, form: 6, consistency: 6, issues: [] },
     ],
   });
   const r = await runLoop({ text: "雪人", provider, critic, seed: 42, maxRounds: 3, threshold: 7 });
@@ -138,8 +138,8 @@ test("loop: 评分输出非法 → 终止并交已评轮", async () => {
   const critic = createCritic({
     kind: "scripted",
     responses: [
-      { score: 9, issues: [] },
-      { score: 42, issues: [] }, // 非法 score
+      { score: 9, form: 9, consistency: 9, issues: [] },
+      { score: 42, form: 42, consistency: 42, issues: [] }, // 非法 score
     ],
   });
   const r = await runLoop({ text: "雪人", provider, critic, seed: 42, maxRounds: 3, threshold: 7 });
@@ -153,7 +153,7 @@ test("loop: 建议全不可执行 → 单轮交付", async () => {
   const critic = createCritic({
     kind: "scripted",
     responses: [
-      { score: 4, issues: [{ part: "ghost", problem: "不存在", suggestion: { field: "cy", delta: "+10" } }] },
+      { score: 4, form: 4, consistency: 4, issues: [{ part: "ghost", problem: "不存在", suggestion: { field: "cy", delta: "+10" } }] },
     ],
   });
   const r = await runLoop({ text: "雪人", provider, critic, seed: 42, maxRounds: 3, threshold: 7 });
