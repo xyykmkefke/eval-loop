@@ -84,6 +84,12 @@ export function issueSignature(issue) {
   if (op === "add") return `add:${suggestion?.value?.id ?? `${part}-new`}`;
   if (op === "remove") return `remove:${part}`;
   if (op === "replace" || op === "recolor") return `${op}:${part}:${hash8(suggestion?.value)}`;
+  // 数值 delta 是「绝对目标值」而不是方向：必须把值本身写进签名。
+  // 只按方向记会把 cy:=300 与 cy:=340 判成同一条已应用建议，第二轮被当成重复
+  // 静默跳过，闭环在没有产生任何修改的情况下提前收工。
+  if (typeof suggestion?.delta === "number" && Number.isFinite(suggestion.delta)) {
+    return `${op}:${part}:${suggestion?.field}:=${suggestion.delta}`;
+  }
   const dir = typeof suggestion?.delta === "string" && suggestion.delta.startsWith("-") ? "-" : "+";
   return `${op}:${part}:${suggestion?.field}:${dir}`;
 }

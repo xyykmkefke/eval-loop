@@ -118,6 +118,23 @@ test("防抖动签名：add 同 id 稳定、remove/replace 可区分", () => {
   assert.notEqual(r1, r2); // 不同 value 的 replace 签名不同
 });
 
+test("防抖动签名：数值 delta 是绝对目标值，不同值不可判成同一签名", () => {
+  // 数值 delta 表示「把字段设成这个绝对值」——300 与 340 是两次不同的修改，
+  // 若签名只记方向（+），第二轮会被当成已应用建议跳过，闭环静默提前结束。
+  const a = issueSignature({ part: "eye-l", suggestion: { field: "cy", delta: 300 } });
+  const b = issueSignature({ part: "eye-l", suggestion: { field: "cy", delta: 340 } });
+  assert.notEqual(a, b);
+  // 相对增量语义不同：同方向重复仍应同签名（真正的防抖动）
+  assert.equal(
+    issueSignature({ part: "eye-l", suggestion: { field: "cy", delta: "+20" } }),
+    issueSignature({ part: "eye-l", suggestion: { field: "cy", delta: "+20" } })
+  );
+  assert.equal(
+    issueSignature({ part: "eye-l", suggestion: { field: "cy", delta: "+20" } }),
+    issueSignature({ part: "eye-l", suggestion: { field: "cy", delta: "+99" } })
+  ); // 相对增量同方向视为同一类建议，保持原有防抖动
+});
+
 test("pickApplicable：跳过非法 issue 选下一条可执行项", () => {
   const sk = snowman();
   const head = firstEllipse(sk);
