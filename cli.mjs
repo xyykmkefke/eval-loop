@@ -106,6 +106,7 @@ for (const h of result.history) {
     : `  第 ${h.round + 1} 轮: ${h.score}/10 ${h.appliedIssue ? `（已修: ${h.appliedIssue.part}.${h.appliedIssue.field} ${h.appliedIssue.delta}）` : ""}`;
   console.log(line);
 }
-console.log(`[eval-loop] ${result.converged ? `第 ${result.best.round + 1} 轮达标（≥${threshold}）` : `${result.rounds} 轮未达标，交付最优一轮（${result.best.score}/10）`}`);
+const bestScore = typeof result.best.score === "number" ? `${result.best.score}/10` : "未评分";
+console.log(`[eval-loop] ${result.converged ? `第 ${result.best.round + 1} 轮达标（≥${threshold}）` : `${result.rounds} 轮未达标，交付最优一轮（${bestScore}）`}`);
 console.log(`[eval-loop] 最佳指纹: ${result.best.fingerprint}`);
 console.log(`[eval-loop] 产物: ${runDir}`);

@@ -148,6 +148,17 @@ test("loop: 评分输出非法 → 终止并交已评轮", async () => {
   assert.equal(r.best.score, 9);
 });
 
+test("loop: 首轮评分失败 → 未评分轮显式 score=null（不产生 undefined 分数）", async () => {
+  const provider = createProvider({ kind: "mock" });
+  // 首轮即返回非法评分：全程没有任何成功评分的轮次
+  const critic = createCritic({ kind: "scripted", responses: [{ score: 99, form: 99, consistency: 99, issues: [] }] });
+  const r = await runLoop({ text: "雪人", provider, critic, seed: 42, maxRounds: 3, threshold: 7 });
+  assert.equal(r.ok, true);
+  assert.equal(r.rounds, 1);
+  assert.equal(r.best.score, null); // 显式 null，CLI/报告不会出现 undefined/10
+  assert.ok(r.best.error);
+});
+
 test("loop: 建议全不可执行 → 单轮交付", async () => {
   const provider = createProvider({ kind: "mock" });
   const critic = createCritic({

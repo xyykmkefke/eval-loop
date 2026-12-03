@@ -173,5 +173,8 @@ export async function runLoop({
 
   const scored = history.filter((h) => typeof h.score === "number");
   const best = scored.length > 0 ? scored.reduce((a, b) => (b.score > a.score ? b : a)) : history[history.length - 1];
+  // 全部轮次都评分失败时 best 是错误轮（无 score）。显式置 null，避免调用方把
+  // undefined 当分数——CLI 曾因此打印「交付最优一轮（undefined/10）」。
+  if (best && best.score === undefined) best.score = null;
   return { ok: true, best, history, rounds: history.length, threshold, converged, mode: isCombo ? "combo" : "single" };
 }
