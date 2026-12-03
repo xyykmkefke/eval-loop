@@ -30,7 +30,11 @@ const gh = (path, body, method) =>
 let head = null;
 try {
   head = gh(`ref/heads/${branch}`).object.sha;
-} catch {
+} catch (err) {
+  // 只有分支确实不存在（404）才按空仓库放占位提交；鉴权（401）、网络、限流、5xx
+  // 等错误必须原样抛出——否则会掩盖真实原因，并在真实仓库上发起多余的写请求。
+  const detail = `${err?.stderr ?? ""}\n${err?.message ?? ""}`;
+  if (!/HTTP 404|Not Found/i.test(detail)) throw err;
   const { commit } = JSON.parse(
     execFileSync(
       "gh",
