@@ -10,7 +10,7 @@
  * 产出（<out>/<slug>/）：round-N/（每轮 skeleton.json + art.json + render.png）+ report.json。
  */
 import { mkdirSync, writeFileSync } from "node:fs";
-import { join, dirname } from "node:path";
+import { join, dirname, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createProvider } from "../text2skeleton/src/llm.js";
 import { createCritic } from "./src/critic.js";
@@ -69,7 +69,9 @@ if (!result.ok) {
 }
 
 const slug = `loop-${Date.now()}-${seed}`;
-const runDir = join(HERE, args.out ?? "output", "loop", slug);
+// --out 支持绝对路径：绝对路径直接作根，否则相对仓库目录（join 会把绝对段当子目录拼错）
+const outRoot = args.out && isAbsolute(args.out) ? args.out : join(HERE, args.out ?? "output");
+const runDir = join(outRoot, "loop", slug);
 const report = {
   text,
   seed,
