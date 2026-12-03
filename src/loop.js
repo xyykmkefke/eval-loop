@@ -70,6 +70,11 @@ export async function runLoop({
   combo = false,
 } = {}) {
   if (!provider || !critic) throw new Error("必须提供 provider（语义层）与 critic（评估环）");
+  // 非法轮数会让循环一次都不执行，返回 ok:true 但 best 为 undefined，调用方取
+  // best.round 直接崩——在入口明确拒绝。
+  if (!Number.isInteger(maxRounds) || maxRounds < 1) {
+    throw new Error(`maxRounds 必须是 ≥1 的整数，收到 ${JSON.stringify(maxRounds)}`);
+  }
   const base = { seed, palette, width, height };
 
   let current, subjects, layoutUsed, rendered;

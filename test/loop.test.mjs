@@ -159,6 +159,17 @@ test("loop: 首轮评分失败 → 未评分轮显式 score=null（不产生 und
   assert.ok(r.best.error);
 });
 
+test("loop: maxRounds 非法（0/-1/小数）直接拒绝，不产出 best=undefined", async () => {
+  const provider = createProvider({ kind: "mock" });
+  const critic = createCritic({ kind: "mock" });
+  for (const bad of [0, -1, 1.5]) {
+    await assert.rejects(
+      () => runLoop({ text: "雪人", provider, critic, maxRounds: bad }),
+      /maxRounds 必须是 ≥1 的整数/
+    );
+  }
+});
+
 test("loop: 建议全不可执行 → 单轮交付", async () => {
   const provider = createProvider({ kind: "mock" });
   const critic = createCritic({
