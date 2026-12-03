@@ -53,7 +53,8 @@ function renderPack({ seed, palette, width, height, algorithm, params }) {
 /**
  * 质量迭代闭环（combo=true 时走多主体：textToSkeletons → 骨架数组 → skeleton-combo）。
  * @returns 成功 { ok:true, best, history, rounds, threshold, converged }
- *          语义层失败 { ok:false, stage:"semantic"|"plan", attempts }（combo 失败另附 perSubject）
+ *          失败 { ok:false, stage:"semantic"|"plan"|"combo", attempts, error? }
+ *          （combo 失败另附 perSubject；attempts 恒为数组，调用方可安全遍历）
  */
 export async function runLoop({
   text,
@@ -76,7 +77,19 @@ export async function runLoop({
   let isCombo = combo;
   if (isCombo) {
     const r0 = await textToSkeletons({ text, provider, seed, palette, layout, width, height });
-    if (!r0.ok) return { ok: false, stage: r0.stage ?? "semantic", attempts: r0.attempts, perSubject: r0.perSubject, meta: r0.meta };
+    if (!r0.ok) {
+      // 失败契约：调用方按 attempts 逐条报告错误，但 combo 阶段（layout/palette 非法）
+      // 与 semantic 阶段（某主体重试耗尽）都拿不到顶层 attempts——归一成 [] 并保留
+      // error，否则调用方遍历 attempts 会抛 TypeError，真实原因也被吞掉。
+      return {
+        ok: false,
+        stage: r0.stage ?? "semantic",
+        error: r0.error,
+        attempts: r0.attempts ?? [],
+        perSubject: r0.perSubject,
+        meta: r0.meta,
+      };
+    }
     if (r0.mode === "single") {
       isCombo = false;
       current = r0.skeleton;

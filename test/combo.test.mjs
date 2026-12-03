@@ -145,6 +145,24 @@ test("runLoop combo: 规划器耗尽 → stage=plan", async () => {
   assert.equal(r.stage, "plan");
 });
 
+test("runLoop combo: combo 阶段失败 → 保留 error 且 attempts 恒为数组", async () => {
+  // 两个主体各自合法，但 layout 非法 → 打包失败（stage:"combo"）。此路径原先返回
+  // attempts:undefined 且丢掉 error：调用方按契约遍历 attempts 会抛 TypeError，
+  // 用户又看不到真正原因（layout 非法）。
+  const provider = createProvider({
+    kind: "scripted",
+    responses: ['{"layout":"row","subjects":["一只猫","一个雪人"]}', JSON.stringify(cat()), JSON.stringify(snowman())],
+  });
+  const critic = createCritic({ kind: "scripted", responses: [] });
+  const r = await runLoop({ text: "画一只猫和一个雪人", provider, critic, combo: true, layout: "diagonal" });
+  assert.equal(r.ok, false);
+  assert.equal(r.stage, "combo");
+  assert.match(r.error, /layout/);
+  assert.ok(Array.isArray(r.attempts), "attempts 必须是数组，调用方可安全遍历");
+  assert.equal(r.attempts.length, 0);
+  assert.ok(Array.isArray(r.perSubject) && r.perSubject.length === 2);
+});
+
 // ————— render-check（visual-assert 双信号） —————
 
 const BLUE = [40, 90, 200, 255];
