@@ -62,6 +62,9 @@ function overlaps(a, b) {
 /** 短哈希（replace/add 的 value 签名用）。 */
 function hash8(obj) {
   const s = JSON.stringify(obj);
+  // 缺 value 的 replace/recolor 也必须有稳定签名：返回固定标记而非读 undefined.length
+  // 抛 TypeError；value 具体是否合法由 applyIssue 以明确错误拒绝。
+  if (s === undefined) return "#missing"; // '#' 不在 base36 字符集内，与真实哈希值不会撞
   let h = 5381;
   for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0;
   return h.toString(36).slice(0, 8);
@@ -161,6 +164,9 @@ export function applyIssue(skeleton, issue) {
   const op = suggestion.op ?? (["cx", "cy"].includes(suggestion.field) ? "move" : "resize");
   const idx = skeleton.parts.findIndex((p) => p.id === part);
   if (idx === -1 && op !== "add") throw new Error(`部件 "${part}" 不存在`);
+  // add 的 part 是锚点 id：锚点缺失要在进入 applyAdd 前明确拒绝，否则会在
+  // parts[-1] 上取 undefined.shape 抛 TypeError，掩盖真实原因。
+  if (op === "add" && idx === -1) throw new Error(`add 的锚点部件 "${part}" 不存在`);
 
   const next = JSON.parse(JSON.stringify(skeleton));
   switch (op) {

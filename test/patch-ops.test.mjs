@@ -69,6 +69,14 @@ test("add：id 与现有部件冲突拒绝", () => {
   assert.throws(() => applyIssue(sk, { part: head.id, suggestion: { op: "add", value } }), /冲突/);
 });
 
+test("add：锚点部件不存在 → 明确报错而非 TypeError", () => {
+  const value = { id: "hat", role: "accent", shape: { type: "ellipse", cx: 400, cy: 200, rx: 60, ry: 20 } };
+  assert.throws(
+    () => applyIssue(snowman(), { part: "ghost", suggestion: { op: "add", value } }),
+    /锚点部件 "ghost" 不存在/
+  );
+});
+
 test("remove：合法删除", () => {
   const sk = snowman();
   const target = sk.parts.find((p) => p.role === "whisker") ?? sk.parts.at(-1);
@@ -133,6 +141,13 @@ test("防抖动签名：数值 delta 是绝对目标值，不同值不可判成�
     issueSignature({ part: "eye-l", suggestion: { field: "cy", delta: "+20" } }),
     issueSignature({ part: "eye-l", suggestion: { field: "cy", delta: "+99" } })
   ); // 相对增量同方向视为同一类建议，保持原有防抖动
+});
+
+test("防抖动签名：缺 value 的 recolor/replace 不再抛 TypeError", () => {
+  // 签名是对外函数：残缺建议（schema 允许省略 value）必须能算出签名，
+  // 是否可执行由 applyIssue 明确拒绝；不能在这里读 undefined.length 抛 TypeError。
+  assert.equal(typeof issueSignature({ part: "head", suggestion: { op: "recolor", field: "role" } }), "string");
+  assert.equal(typeof issueSignature({ part: "head", suggestion: { op: "replace" } }), "string");
 });
 
 test("pickApplicable：跳过非法 issue 选下一条可执行项", () => {
