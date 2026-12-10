@@ -71,3 +71,4 @@ examples/critic-labels.json   E1 人工标尺基线（9 张图人工分，供真
 - VLM 评分漂移：critic-v1 固定标尺 few-shot + 温度 0.2，真实端点接入后需按 E1 复验
 - field 白名单暂不含 polygon 逐点/path 编辑——表达力升级走 schema 扩展，不动闭环骨架
 - 依赖同级目录的 `genart-runtime` 与 `text2skeleton` 克隆（MVP 口径；后续可改 npm 包）
+- `visual-assert` 未安装（不在默认工作区相对路径）时，5 项双信号用例显式 skip；设置环境变量 `VISUAL_ASSERT_ROOT` 指向 visual-assert 根目录即可启用

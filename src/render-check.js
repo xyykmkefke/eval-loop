@@ -10,12 +10,18 @@
  *
  * visual-assert 是同级工作区目录（视觉断言/visual-assert），运行时动态 import、
  * 失败降级为 { available:false }——不把它变成打包依赖，仓库克隆后无它也能跑。
+ * 可用环境变量 VISUAL_ASSERT_ROOT 指向 visual-assert 根目录覆盖默认相对路径；
+ * 未设置时沿用默认工作区相对路径。
  */
 import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const VA_CLASSIFY = join(HERE, "..", "..", "..", "视觉断言", "visual-assert", "src", "classify.mjs");
+const DEFAULT_VA_ROOT = join(HERE, "..", "..", "..", "视觉断言", "visual-assert");
+const VA_ROOT_ENV = process.env.VISUAL_ASSERT_ROOT?.trim();
+const VA_ROOT = VA_ROOT_ENV || DEFAULT_VA_ROOT;
+const VA_ROOT_SOURCE = VA_ROOT_ENV ? "VISUAL_ASSERT_ROOT" : "默认相对路径";
+const VA_CLASSIFY = join(VA_ROOT, "src", "classify.mjs");
 
 let classifyPairCache;
 async function getClassifyPair() {
@@ -26,7 +32,7 @@ async function getClassifyPair() {
       // visual-assert 是工作区同级目录、不是打包依赖：缺席时显式告警再降级，
       // 避免调用方把 available:false 误当成“通过”。
       classifyPairCache = null;
-      console.warn(`[eval-loop] visual-assert 未安装（${VA_CLASSIFY}），双信号验证被跳过`);
+      console.warn(`[eval-loop] visual-assert 未安装（${VA_CLASSIFY}，来源 ${VA_ROOT_SOURCE}），双信号验证被跳过`);
     }
   }
   return classifyPairCache;
