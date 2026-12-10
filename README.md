@@ -36,7 +36,7 @@ T2S_PROVIDER=openai T2S_CRITIC=openai \
 T2S_BASE_URL=... T2S_API_KEY=... T2S_MODEL=... T2S_VLM_MODEL=... \
   node cli.mjs "一只戴圣诞帽的雪人" --threshold 8 --max-rounds 3
 
-npm test   # 44 项测试
+npm test   # 55 项测试（未安装 visual-assert 时，双信号相关的 5 项显式 skip，不冒充 PASS）
 ```
 
 产物（`output/loop/<slug>/`）：`round-N/`（每轮 skeleton.json + art.json + render.png，

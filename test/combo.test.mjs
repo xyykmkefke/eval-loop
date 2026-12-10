@@ -177,42 +177,42 @@ function withRect(img, x0, y0, x1, y1, rgb = [220, 60, 60, 255]) {
   return { width: img.width, height: img.height, data };
 }
 
-test("verifyPatchEffect: 全同帧 → no-op（effective=false）", async () => {
+test("verifyPatchEffect: 全同帧 → no-op（effective=false）", async (t) => {
   const a = solid(64, 64);
   const r = await verifyPatchEffect({ before: a, after: solid(64, 64) });
-  if (!r.available) return; // CI 无 visual-assert：降级跳过
+  if (!r.available) return t.skip("visual-assert 未安装，双信号验证被跳过");
   assert.equal(r.effective, false);
   assert.equal(r.summary.raw, 0);
 });
 
-test("verifyPatchEffect: 新增色块 → real 变化（effective=true）", async () => {
+test("verifyPatchEffect: 新增色块 → real 变化（effective=true）", async (t) => {
   const a = solid(64, 64);
   const b = withRect(a, 20, 20, 40, 40);
   const r = await verifyPatchEffect({ before: a, after: b });
-  if (!r.available) return; // CI 无 visual-assert：降级跳过
+  if (!r.available) return t.skip("visual-assert 未安装，双信号验证被跳过");
   assert.equal(r.effective, true);
   assert.ok(r.summary.real > 0);
   assert.ok(r.reasons.some((s) => s.includes("真实内容变化")));
 });
 
-test("verifyPatchEffect: ±2px 内平移 → drift 归因（v0 漂移搜索窗）", async () => {
+test("verifyPatchEffect: ±2px 内平移 → drift 归因（v0 漂移搜索窗）", async (t) => {
   const block = (x0) => withRect(solid(64, 64), x0, 20, x0 + 16, 36);
   const r = await verifyPatchEffect({ before: block(8), after: block(10) });
-  if (!r.available) return; // CI 无 visual-assert：降级跳过
+  if (!r.available) return t.skip("visual-assert 未安装，双信号验证被跳过");
   assert.equal(r.effective, true);
   assert.ok(r.summary.drift > 0, `应识别为整像素平移，实际 ${JSON.stringify(r.summary)}`);
 });
 
-test("verifyPatchEffect: 大位移（>2px）按设计归 real——仍是有效修改", async () => {
+test("verifyPatchEffect: 大位移（>2px）按设计归 real——仍是有效修改", async (t) => {
   const block = (x0) => withRect(solid(64, 64), x0, 20, x0 + 16, 36);
   const r = await verifyPatchEffect({ before: block(8), after: block(20) });
-  if (!r.available) return; // CI 无 visual-assert：降级跳过
+  if (!r.available) return t.skip("visual-assert 未安装，双信号验证被跳过");
   assert.equal(r.effective, true);
   assert.ok(r.summary.real > 0);
 });
 
-test("verifyPatchEffect: 尺寸不一致抛错（v0 不做跨尺寸比对）", async () => {
+test("verifyPatchEffect: 尺寸不一致抛错（v0 不做跨尺寸比对）", async (t) => {
   const probe = await verifyPatchEffect({ before: solid(8, 8), after: solid(8, 8) });
-  if (!probe.available) return; // CI 无 visual-assert：降级跳过
+  if (!probe.available) return t.skip("visual-assert 未安装，双信号验证被跳过");
   await assert.rejects(() => verifyPatchEffect({ before: solid(64, 64), after: solid(32, 32) }), /尺寸不一致/);
 });

@@ -15,34 +15,66 @@ import { fileURLToPath } from "node:url";
 import { createProvider } from "../text2skeleton/src/llm.js";
 import { createCritic } from "./src/critic.js";
 import { runLoop } from "./src/loop.js";
+import { PALETTES } from "./src/genart.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
+/**
+ * 取一个数字型选项值（对照 text2skeleton/cli.mjs 的严格化做法）。
+ * 之前直接 `Number(argv[++i])`：缺值或非数字得到 NaN，再被默认值静默回退，
+ * 用户看到的运行时参数与命令行输入不一致。
+ */
+function numValue(argv, i, flag) {
+  const raw = argv[i + 1];
+  if (raw === undefined) return { error: `${flag} 需要一个数值参数` };
+  const n = Number(raw);
+  if (!Number.isFinite(n)) {
+    return { error: raw.startsWith("-") ? `${flag} 需要一个数值参数` : `${flag} 的值不是数字: ${JSON.stringify(raw)}` };
+  }
+  return { value: n };
+}
+
 function parseArgs(argv) {
   const args = { positional: [] };
+  const fail = (error) => {
+    args.error = error;
+    return args;
+  };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === "--seed") args.seed = Number(argv[++i]);
-    else if (a === "--palette") args.palette = argv[++i];
-    else if (a === "--out") args.out = argv[++i];
-    else if (a === "--provider") args.provider = argv[++i];
-    else if (a === "--critic") args.critic = argv[++i];
-    else if (a === "--max-rounds") args.maxRounds = Number(argv[++i]);
-    else if (a === "--threshold") args.threshold = Number(argv[++i]);
-    else if (a === "--help" || a === "-h") args.help = true;
+    if (a === "--seed" || a === "--max-rounds" || a === "--threshold") {
+      const { value, error } = numValue(argv, i, a);
+      if (error) return fail(error);
+      i++;
+      if (a === "--seed") args.seed = value;
+      else if (a === "--max-rounds") args.maxRounds = value;
+      else args.threshold = value;
+    } else if (a === "--palette" || a === "--out" || a === "--provider" || a === "--critic") {
+      const v = argv[i + 1];
+      if (v === undefined || v === "" || v.startsWith("--")) return fail(`${a} 需要一个${v === "" ? "非空" : ""}参数值`);
+      i++;
+      if (a === "--palette") args.palette = v;
+      else if (a === "--out") args.out = v;
+      else if (a === "--provider") args.provider = v;
+      else args.critic = v;
+    } else if (a === "--help" || a === "-h") args.help = true;
     else args.positional.push(a);
   }
   return args;
 }
 
 const args = parseArgs(process.argv.slice(2));
+if (args.error) {
+  console.error(`[eval-loop] ${args.error}`);
+  process.exit(1);
+}
 if (args.help || args.positional.length === 0) {
   console.log(`用法: node cli.mjs "<绘画描述>" [选项]
 选项:
-  --seed <n>          随机种子（默认 42）
+  --seed <n>          随机种子（默认 42；非负整数）
   --palette <name>    dorian|nocturne|aubade|rhapsody|reverie（默认 dorian）
-  --max-rounds <n>    闭环轮数上限（默认 3）
-  --threshold <n>     通过阈值 0..10（默认 7）
+  --max-rounds <n>    闭环轮数上限 1..20（默认 3）
+  --threshold <n>     通过阈值 1..10（默认 7）
   --provider <kind>   mock|openai（语义层，默认 mock）
   --critic <kind>     mock|openai（评估环，默认 mock）
   --out <dir>         输出目录（默认 output/loop）`);
@@ -50,10 +82,30 @@ if (args.help || args.positional.length === 0) {
 }
 
 const text = args.positional.join(" ");
-const seed = Number.isInteger(args.seed) && args.seed >= 0 ? args.seed : 42;
+// 语义上不合法的参数不再静默改写：以前 --seed abc 被悄悄换成 42、
+// --threshold 99 被换成 7、--max-rounds 0 被换成 3，用户以为参数生效了。
+if (args.seed !== undefined && (!Number.isInteger(args.seed) || args.seed < 0)) {
+  console.error(`[eval-loop] --seed 必须是 >=0 的整数，收到 ${args.seed}`);
+  process.exit(1);
+}
+if (args.threshold !== undefined && (!Number.isInteger(args.threshold) || args.threshold < 1 || args.threshold > 10)) {
+  console.error(`[eval-loop] --threshold 必须是 1..10 的整数，收到 ${args.threshold}`);
+  process.exit(1);
+}
+if (args.maxRounds !== undefined && (!Number.isInteger(args.maxRounds) || args.maxRounds < 1 || args.maxRounds > 20)) {
+  console.error(`[eval-loop] --max-rounds 必须是 1..20 的整数，收到 ${args.maxRounds}`);
+  process.exit(1);
+}
+const seed = args.seed ?? 42;
 const palette = args.palette ?? "dorian";
-const maxRounds = Number.isInteger(args.maxRounds) && args.maxRounds > 0 ? args.maxRounds : 3;
-const threshold = Number.isInteger(args.threshold) && args.threshold >= 0 && args.threshold <= 10 ? args.threshold : 7;
+// 非法调色板名会一路走到 pipeline 抛整段栈（指向 text2skeleton 内部），
+// 用户看不出是自己参数写错。在入口按 genart 的合法表挡住。
+if (!Object.hasOwn(PALETTES, palette)) {
+  console.error(`[eval-loop] 未知调色板 ${JSON.stringify(palette)}，可选: ${Object.keys(PALETTES).join("|")}`);
+  process.exit(1);
+}
+const maxRounds = args.maxRounds ?? 3;
+const threshold = args.threshold ?? 7;
 const provider = createProvider(args.provider ? { kind: args.provider } : {});
 const critic = createCritic(args.critic ? { kind: args.critic } : {});
 

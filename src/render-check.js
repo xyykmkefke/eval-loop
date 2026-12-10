@@ -23,7 +23,10 @@ async function getClassifyPair() {
     try {
       classifyPairCache = (await import(pathToFileURL(VA_CLASSIFY).href)).classifyPair;
     } catch {
-      classifyPairCache = null; // visual-assert 不存在：显式降级
+      // visual-assert 是工作区同级目录、不是打包依赖：缺席时显式告警再降级，
+      // 避免调用方把 available:false 误当成“通过”。
+      classifyPairCache = null;
+      console.warn(`[eval-loop] visual-assert 未安装（${VA_CLASSIFY}），双信号验证被跳过`);
     }
   }
   return classifyPairCache;
