@@ -44,9 +44,10 @@ async function getClassifyPair() {
  * @returns {available, effective, action, reasons, summary}
  *   available=false 时表示 visual-assert 不可用（调用方跳过该信号）。
  */
-export async function verifyPatchEffect({ before, after } = {}) {
+export async function verifyPatchEffect({ before, after, classifyPair: injectedClassifyPair } = {}) {
   if (!before || !after) throw new Error("verifyPatchEffect 需要 before/after 两帧 RGBA 图像");
-  const classifyPair = await getClassifyPair();
+  // classifyPair 仅供测试注入预存分类结果；生产调用不传该参，仍走动态 import 真实内核。
+  const classifyPair = injectedClassifyPair ?? (await getClassifyPair());
   if (!classifyPair) return { available: false, effective: null, action: null, reasons: ["visual-assert 不可用，跳过确定性渲染检查"], summary: null };
   const report = classifyPair(before, after);
   const cls = report.classes ?? {};

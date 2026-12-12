@@ -1,0 +1,74 @@
+{
+  "meta": {
+    "source": "visual-assert classify.json v0（aa → drift → font → real 归因）",
+    "note": "语义来源 = visual-assert 内核 v0；升级阈值/归因规则须同步本文件，并用 combo.test.mjs 的守护测试校验。"
+  },
+  "cases": [
+    {
+      "id": "noop",
+      "before": { "solid": [64, 64] },
+      "after": { "solid": [64, 64] },
+      "expect": {
+        "raw": { "pixels": 0 },
+        "classes": {
+          "aa": { "pixels": 0 },
+          "font": { "pixels": 0 },
+          "drift": { "pixels": 0 },
+          "real": { "pixels": 0 }
+        },
+        "verdict": { "action": "noop", "reasons": [] }
+      }
+    },
+    {
+      "id": "add-block",
+      "before": { "solid": [64, 64] },
+      "after": { "solid": [64, 64], "rect": [20, 20, 40, 40] },
+      "expect": {
+        "raw": { "pixels": 441 },
+        "classes": {
+          "aa": { "pixels": 0 },
+          "font": { "pixels": 0 },
+          "drift": { "pixels": 0 },
+          "real": { "pixels": 441 }
+        },
+        "verdict": { "action": "modify", "reasons": ["真实内容变化"] }
+      }
+    },
+    {
+      "id": "shift-2px",
+      "before": { "solid": [64, 64], "rect": [8, 20, 24, 36] },
+      "after": { "solid": [64, 64], "rect": [10, 20, 26, 36] },
+      "expect": {
+        "raw": { "pixels": 68 },
+        "classes": {
+          "aa": { "pixels": 0 },
+          "font": { "pixels": 0 },
+          "drift": { "pixels": 68 },
+          "real": { "pixels": 0 }
+        },
+        "verdict": { "action": "move", "reasons": ["整像素平移"] }
+      }
+    },
+    {
+      "id": "shift-large",
+      "before": { "solid": [64, 64], "rect": [8, 20, 24, 36] },
+      "after": { "solid": [64, 64], "rect": [20, 20, 36, 36] },
+      "expect": {
+        "raw": { "pixels": 408 },
+        "classes": {
+          "aa": { "pixels": 0 },
+          "font": { "pixels": 0 },
+          "drift": { "pixels": 0 },
+          "real": { "pixels": 408 }
+        },
+        "verdict": { "action": "modify", "reasons": ["真实内容变化"] }
+      }
+    },
+    {
+      "id": "size-mismatch",
+      "before": { "solid": [64, 64] },
+      "after": { "solid": [32, 32] },
+      "expect": { "throws": "尺寸不一致" }
+    }
+  ]
+}

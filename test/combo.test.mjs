@@ -177,42 +177,89 @@ function withRect(img, x0, y0, x1, y1, rgb = [220, 60, 60, 255]) {
   return { width: img.width, height: img.height, data };
 }
 
-test("verifyPatchEffect: 全同帧 → no-op（effective=false）", async (t) => {
-  const a = solid(64, 64);
-  const r = await verifyPatchEffect({ before: a, after: solid(64, 64) });
-  if (!r.available) return t.skip("visual-assert 未安装，双信号验证被跳过");
+// fixture：把 visual-assert 的「分类结果」当数据预存，测试用 DI 注入，从而在无
+// visual-assert 的环境里也真跑 render-check 的判定/归因/异常传播逻辑。
+const FIXTURE = JSON.parse(readFileSync(join(HERE, "__fixtures__", "visual-assert-cases.json"), "utf8"));
+const CASES = FIXTURE.cases;
+const CASE_BY_ID = new Map(CASES.map((c) => [c.id, c]));
+
+function buildImage(spec) {
+  const [w, h] = spec.solid;
+  const base = solid(w, h);
+  return spec.rect ? withRect(base, ...spec.rect) : base;
+}
+function buildPair(id) {
+  const c = CASE_BY_ID.get(id);
+  if (!c) throw new Error(`fixture 缺少用例 ${id}`);
+  return { before: buildImage(c.before), after: buildImage(c.after) };
+}
+function classifyFromFixture(id) {
+  const c = CASE_BY_ID.get(id);
+  if (!c) throw new Error(`fixture 缺少用例 ${id}`);
+  if (c.expect.throws) {
+    return () => { throw new Error(`尺寸不一致：${c.before.solid.join("x")} vs ${c.after.solid.join("x")}`); };
+  }
+  return () => structuredClone(c.expect);
+}
+
+test("verifyPatchEffect: 全同帧 → no-op（effective=false）", async () => {
+  const { before, after } = buildPair("noop");
+  const r = await verifyPatchEffect({ before, after, classifyPair: classifyFromFixture("noop") });
+  assert.equal(r.available, true);
   assert.equal(r.effective, false);
   assert.equal(r.summary.raw, 0);
 });
 
-test("verifyPatchEffect: 新增色块 → real 变化（effective=true）", async (t) => {
-  const a = solid(64, 64);
-  const b = withRect(a, 20, 20, 40, 40);
-  const r = await verifyPatchEffect({ before: a, after: b });
-  if (!r.available) return t.skip("visual-assert 未安装，双信号验证被跳过");
+test("verifyPatchEffect: 新增色块 → real 变化（effective=true）", async () => {
+  const { before, after } = buildPair("add-block");
+  const r = await verifyPatchEffect({ before, after, classifyPair: classifyFromFixture("add-block") });
+  assert.equal(r.available, true);
   assert.equal(r.effective, true);
   assert.ok(r.summary.real > 0);
   assert.ok(r.reasons.some((s) => s.includes("真实内容变化")));
 });
 
-test("verifyPatchEffect: ±2px 内平移 → drift 归因（v0 漂移搜索窗）", async (t) => {
-  const block = (x0) => withRect(solid(64, 64), x0, 20, x0 + 16, 36);
-  const r = await verifyPatchEffect({ before: block(8), after: block(10) });
-  if (!r.available) return t.skip("visual-assert 未安装，双信号验证被跳过");
+test("verifyPatchEffect: ±2px 内平移 → drift 归因（v0 漂移搜索窗）", async () => {
+  const { before, after } = buildPair("shift-2px");
+  const r = await verifyPatchEffect({ before, after, classifyPair: classifyFromFixture("shift-2px") });
+  assert.equal(r.available, true);
   assert.equal(r.effective, true);
   assert.ok(r.summary.drift > 0, `应识别为整像素平移，实际 ${JSON.stringify(r.summary)}`);
 });
 
-test("verifyPatchEffect: 大位移（>2px）按设计归 real——仍是有效修改", async (t) => {
-  const block = (x0) => withRect(solid(64, 64), x0, 20, x0 + 16, 36);
-  const r = await verifyPatchEffect({ before: block(8), after: block(20) });
-  if (!r.available) return t.skip("visual-assert 未安装，双信号验证被跳过");
+test("verifyPatchEffect: 大位移（>2px）按设计归 real——仍是有效修改", async () => {
+  const { before, after } = buildPair("shift-large");
+  const r = await verifyPatchEffect({ before, after, classifyPair: classifyFromFixture("shift-large") });
+  assert.equal(r.available, true);
   assert.equal(r.effective, true);
   assert.ok(r.summary.real > 0);
 });
 
-test("verifyPatchEffect: 尺寸不一致抛错（v0 不做跨尺寸比对）", async (t) => {
+test("verifyPatchEffect: 尺寸不一致抛错（v0 不做跨尺寸比对）", async () => {
+  const { before, after } = buildPair("size-mismatch");
+  await assert.rejects(
+    () => verifyPatchEffect({ before, after, classifyPair: classifyFromFixture("size-mismatch") }),
+    /尺寸不一致/,
+  );
+});
+
+test("verifyPatchEffect: fixture 语义与真实 visual-assert 一致（无 visual-assert 时 skip）", async (t) => {
+  // 守护：装上 visual-assert 后，同一批图像过真实内核，核对 fixture 是否漂移。
   const probe = await verifyPatchEffect({ before: solid(8, 8), after: solid(8, 8) });
-  if (!probe.available) return t.skip("visual-assert 未安装，双信号验证被跳过");
-  await assert.rejects(() => verifyPatchEffect({ before: solid(64, 64), after: solid(32, 32) }), /尺寸不一致/);
+  if (!probe.available) return t.skip("visual-assert 未安装，守护项跳过（仅此项依赖真实内核）");
+  for (const c of CASES) {
+    const { before, after } = buildPair(c.id);
+    if (c.expect.throws) {
+      await assert.rejects(() => verifyPatchEffect({ before, after }), new RegExp(c.expect.throws));
+      continue;
+    }
+    const r = await verifyPatchEffect({ before, after });
+    assert.equal(r.available, true);
+    const f = c.expect;
+    assert.equal(r.summary.raw === 0, f.raw.pixels === 0, `${c.id}: raw 是否为零与 fixture 不一致`);
+    assert.equal(r.summary.real === 0, f.classes.real.pixels === 0, `${c.id}: real 是否为零与 fixture 不一致`);
+    assert.equal(r.summary.drift === 0, f.classes.drift.pixels === 0, `${c.id}: drift 是否为零与 fixture 不一致`);
+    const expectedEffective = f.raw.pixels > 0 && (f.classes.real.pixels > 0 || f.classes.drift.pixels > 0);
+    assert.equal(r.effective, expectedEffective, `${c.id}: effective 与 fixture 不一致`);
+  }
 });
