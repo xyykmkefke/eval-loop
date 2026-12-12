@@ -5,7 +5,7 @@
 
 ## 状态
 
-- **版本**:0.1.0（package.json）
+- **版本**:1.0.0（package.json）
 - **当前里程碑**:E1 评分器、E2 回调执行、E3 闭环联调，全部完成（评分→回调→重渲染闭环）
 - **测试命令与数量**:`npm test`（`node --test "test/*.test.mjs"`），**56 项**（55 pass / 1 skip，唯一 skip 为 visual-assert 守护项）
 - **最近验证**:2026-12-12
