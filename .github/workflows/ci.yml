@@ -9,6 +9,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # 评估环依赖两个兄弟仓库（../text2skeleton 与 ../genart-runtime 相对导入）；
+      # 兄弟仓以固定 commit 锁定，避免上游漂移导致 CI 意外失败；升级依赖时同步更新下列 ref（锁定日期 2026-12-17）
       # visual-assert 是本地未建远端的仓库——render-check 在其缺席时按设计降级（available:false）
       - uses: actions/checkout@v4
         with:
@@ -17,10 +18,12 @@ jobs:
         with:
           repository: xyykmkefke/text2skeleton
           path: text2skeleton
+          ref: 5fefb07ac1fc20cc088aa0209b38a74cf330ec9b
       - uses: actions/checkout@v4
         with:
           repository: xyykmkefke/genart-runtime
           path: genart-runtime
+          ref: 419df0e55532ba66c8364499e763cadfd3396cfe
       - uses: actions/setup-node@v4
         with:
           node-version: 22
