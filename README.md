@@ -1,5 +1,7 @@
 # eval-loop · 可验证文生图的评估环
 
+> **已封存（2026-12-18）**：本仓库不再维护、不接受功能改动；内容保留供查阅与复用。封存原因与复用提示见 [STATUS.md](STATUS.md)；解封须先在工作区 `TODO.md` 封存登记表登记原因。
+
 > 一句话：**视觉模型看图打分 → 结构化反馈 → 回调骨架参数 → 毫秒级确定性重渲染，闭环把"大概像"修到"像"**。
 > 上游：[genart-runtime](https://github.com/xyykmkefke/genart-runtime)（渲染/指纹）+ [text2skeleton](https://github.com/xyykmkefke/text2skeleton)（语义层）。
 > 「可验证文生图」方向子项③（质量放大器）：没有它管线靠一次命中出图，有了它同样的文本收敛到更高形似度。
